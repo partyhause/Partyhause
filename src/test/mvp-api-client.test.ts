@@ -149,17 +149,17 @@ describe('iOS MVP API client boundary', () => {
     await client.events.cancel('event-1', 3, 'cancel-key');
     await client.events.remove('event-1', 4, 'delete-key');
 
-    expect(requestAt(0)).toMatchObject({ url: 'https://api.test.local/api/mvp/events', init: { method: 'GET' } });
-    expect(requestAt(1).url).toBe('https://api.test.local/api/mvp/events/event%2F1');
+    expect(requestAt(0)).toMatchObject({ url: 'https://api.test.local/api/mvp/events/', init: { method: 'GET' } });
+    expect(requestAt(1).url).toBe('https://api.test.local/api/mvp/events/event%2F1/');
     expect(requestAt(2).init.method).toBe('POST');
     expect(bodyAt(2)).toEqual(event);
     expect(new Headers(requestAt(2).init.headers).get('Idempotency-Key')).toBe('create-key');
     expect(requestAt(3).init.method).toBe('PATCH');
     expect(bodyAt(3)).toEqual({ location: 'New hall', expectedRevision: 1 });
-    expect(requestAt(4).url).toBe('https://api.test.local/api/mvp/events/event-1/publish');
+    expect(requestAt(4).url).toBe('https://api.test.local/api/mvp/events/event-1/publish/');
     expect(bodyAt(4)).toEqual({ expectedRevision: 2 });
     expect(new Headers(requestAt(4).init.headers).get('Idempotency-Key')).toBe('publish-key');
-    expect(requestAt(5).url).toBe('https://api.test.local/api/mvp/events/event-1/cancel');
+    expect(requestAt(5).url).toBe('https://api.test.local/api/mvp/events/event-1/cancel/');
     expect(new Headers(requestAt(5).init.headers).get('Idempotency-Key')).toBe('cancel-key');
     expect(requestAt(6).init.method).toBe('DELETE');
     expect(bodyAt(6)).toEqual({ expectedRevision: 4 });
@@ -182,8 +182,8 @@ describe('iOS MVP API client boundary', () => {
     await client.guests.checkIn('guest-1', 3, 'check-in-key');
     await client.guests.correctCheckIn('guest-1', false, 4, 'correction-key');
 
-    expect(requestAt(0).url).toBe('https://api.test.local/api/mvp/events/event%2F1/guests');
-    expect(requestAt(1).url).toBe('https://api.test.local/api/mvp/guests/guest%2F1');
+    expect(requestAt(0).url).toBe('https://api.test.local/api/mvp/events/event%2F1/guests/');
+    expect(requestAt(1).url).toBe('https://api.test.local/api/mvp/guests/guest%2F1/');
     expect(bodyAt(2)).toEqual({ name: 'Ada', email: 'ada@example.com' });
     expect(new Headers(requestAt(2).init.headers).get('Idempotency-Key')).toBe('create-guest-key');
     expect(bodyAt(3)).toEqual({ guests: [{ name: 'Grace', email: 'grace@example.com' }] });
@@ -191,9 +191,9 @@ describe('iOS MVP API client boundary', () => {
     expect(bodyAt(4)).toEqual({ name: 'Ada B', expectedRevision: 1 });
     expect(requestAt(5).init.method).toBe('DELETE');
     expect(bodyAt(5)).toEqual({ expectedRevision: 2 });
-    expect(requestAt(6).url).toBe('https://api.test.local/api/mvp/guests/guest-1/check-in');
+    expect(requestAt(6).url).toBe('https://api.test.local/api/mvp/guests/guest-1/check-in/');
     expect(bodyAt(6)).toEqual({ expectedRevision: 3 });
-    expect(requestAt(7).url).toBe('https://api.test.local/api/mvp/guests/guest-1/check-in/correction');
+    expect(requestAt(7).url).toBe('https://api.test.local/api/mvp/guests/guest-1/check-in/correction/');
     expect(bodyAt(7)).toEqual({ checkedIn: false, expectedRevision: 4 });
     expect(new Headers(requestAt(7).init.headers).get('Idempotency-Key')).toBe('correction-key');
   });
@@ -209,10 +209,10 @@ describe('iOS MVP API client boundary', () => {
     await client.invitations.send('event-1', ['guest-1', 'guest-2'], 'invite-key');
 
     expect(requestAt(0)).toMatchObject({
-      url: 'https://api.test.local/api/mvp/events/event%2F1/invitations',
+      url: 'https://api.test.local/api/mvp/events/event%2F1/invitations/',
       init: { method: 'GET' },
     });
-    expect(requestAt(1).url).toBe('https://api.test.local/api/mvp/events/event-1/invitations/send');
+    expect(requestAt(1).url).toBe('https://api.test.local/api/mvp/events/event-1/invitations/send/');
     expect(bodyAt(1)).toEqual({ guestIds: ['guest-1', 'guest-2'] });
     expect(new Headers(requestAt(1).init.headers).get('Idempotency-Key')).toBe('invite-key');
     expect(JSON.stringify(requestAt(1).init)).not.toMatch(/subject|html|recipient|address/i);
@@ -229,13 +229,13 @@ describe('iOS MVP API client boundary', () => {
     await client.account.confirmDeletion('receipt/1');
     await client.account.deletionStatus('receipt/1');
 
-    expect(requestAt(0).url).toBe('https://api.test.local/api/mvp/account');
+    expect(requestAt(0).url).toBe('https://api.test.local/api/mvp/account/');
     expect(new Headers(requestAt(0).init.headers).get('Authorization')).toBe('Bearer session-token');
     expect(bodyAt(1)).toEqual({ password: 'current-password' });
     expect(new Headers(requestAt(1).init.headers).get('Authorization')).toBe('Bearer session-token');
     expect(bodyAt(2)).toEqual({ receipt: 'receipt/1', confirmation: 'DELETE' });
     expect(new Headers(requestAt(2).init.headers).has('Authorization')).toBe(false);
-    expect(requestAt(3).url).toBe('https://api.test.local/api/mvp/account/deletion/receipt%2F1');
+    expect(requestAt(3).url).toBe('https://api.test.local/api/mvp/account/deletion/receipt%2F1/');
     expect(new Headers(requestAt(3).init.headers).has('Authorization')).toBe(false);
   });
 });

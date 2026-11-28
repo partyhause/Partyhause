@@ -33,6 +33,7 @@ export const usePartyBoard = ({ eventId, sessionId, autoRefresh = false }: UsePa
   const mountedRef = useRef(true);
   const positionTimerRef = useRef<NodeJS.Timeout | null>(null);
   const pendingPositionsRef = useRef<Record<string, { x: number; y: number }>>({});
+  const previousPositionsRef = useRef<Record<string, { x: number; y: number }>>({});
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -192,12 +193,23 @@ export const usePartyBoard = ({ eventId, sessionId, autoRefresh = false }: UsePa
   const flushPendingPositions = async (pending: Record<string, { x: number; y: number }>): Promise<void> => {
     for (const stickyId of Object.keys(pending)) {
       const position = pending[stickyId];
+      const previous = previousPositionsRef.current[stickyId];
       const { error: apiError } = await apiPatch(`/api/partyboard/stickies/${stickyId}/position`, {
         position,
       });
       if (apiError) {
         setError(apiError.message);
+        // Restore the pre-drag coordinates. The optimistic write happened
+        // before this request, so without this the sticky stays where the
+        // user dropped it while the server never accepted it, and the board
+        // disagrees with the database until the next full fetch.
+        if (previous) {
+          setStickies((prev) =>
+            prev.map((sticky) => (sticky.id === stickyId ? { ...sticky, position: previous } : sticky)),
+          );
+        }
       }
+      delete previousPositionsRef.current[stickyId];
     }
   };
 
@@ -213,6 +225,13 @@ export const usePartyBoard = ({ eventId, sessionId, autoRefresh = false }: UsePa
     stickyId: string,
     position: { x: number; y: number },
   ): Promise<boolean> => {
+    // Capture the pre-drag coordinates once per debounce window, so a rejected
+    // flush restores where the sticky was before the drag that failed rather
+    // than an intermediate position a previous drag in the same window wrote.
+    if (!(stickyId in pendingPositionsRef.current)) {
+      const current = stickies.find((sticky) => sticky.id === stickyId);
+      if (current) previousPositionsRef.current[stickyId] = current.position;
+    }
     setStickies((prev) =>
       prev.map((sticky) => (sticky.id === stickyId ? { ...sticky, position } : sticky)),
     );

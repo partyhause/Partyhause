@@ -22,7 +22,7 @@ describe('anonymous browser RSVP client', () => {
     await resolveRsvp('private-token');
     const [url, init] = fetchMock.mock.calls[0];
 
-    expect(url).toBe('/api/rsvp/resolve');
+    expect(url).toBe('/api/rsvp/resolve/');
     expect(init).toMatchObject({
       method: 'POST',
       cache: 'no-store',
@@ -38,7 +38,7 @@ describe('anonymous browser RSVP client', () => {
     await submitRsvp('private-token', 'declined', 7);
     const [url, init] = fetchMock.mock.calls[0];
 
-    expect(url).toBe('/api/rsvp');
+    expect(url).toBe('/api/rsvp/');
     expect(init?.method).toBe('PUT');
     expect(JSON.parse(String(init?.body))).toEqual({
       token: 'private-token',

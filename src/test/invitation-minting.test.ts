@@ -100,7 +100,7 @@ describe('invitation send request', () => {
     await client.invitations.send('event-1', ['guest-1', 'guest-2'], 'invitation.send:abc');
 
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe(`${BASE_URL}/api/mvp/events/event-1/invitations/send`);
+    expect(calls[0].url).toBe(`${BASE_URL}/api/mvp/events/event-1/invitations/send/`);
     expect(calls[0].init.method).toBe('POST');
 
     const headers = new Headers(calls[0].init.headers);

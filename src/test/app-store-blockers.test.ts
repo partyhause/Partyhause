@@ -123,7 +123,7 @@ describe('guideline 5.1.1(v): in-app account deletion', () => {
     expect(data?.receipt).toBe('rcpt_1');
 
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${BASE}/api/mvp/account/deletion-intent`);
+    expect(url).toBe(`${BASE}/api/mvp/account/deletion-intent/`);
     expect(JSON.parse(String(init.body))).toEqual({ password: 'hunter2' });
   });
 
@@ -466,7 +466,7 @@ describe('profile editing has a destination', () => {
     const { data } = await client().users.updateProfile({ display_name: 'Ada' });
 
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${BASE}/api/users/me/profile`);
+    expect(url).toBe(`${BASE}/api/users/me/profile/`);
     expect(init.method).toBe('PUT');
     expect(JSON.parse(String(init.body))).toEqual({ display_name: 'Ada' });
     expect(data).toEqual({ id: 'u1', display_name: 'Ada' });

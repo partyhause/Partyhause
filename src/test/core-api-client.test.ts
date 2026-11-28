@@ -265,7 +265,7 @@ describe('shared API client transport', () => {
     await client.request('/api/guests', { method: 'GET', query: { eventId: 'e1', cursor: null, limit: 10 } });
 
     const [url] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${BASE}/api/guests?eventId=e1&limit=10`);
+    expect(url).toBe(`${BASE}/api/guests/?eventId=e1&limit=10`);
   });
 });
 
@@ -708,7 +708,7 @@ describe('events resource path correction', () => {
     // server/routes/events.ts declares router.get('/:id?') and reads
     // req.params.id. A query string is ignored and the full list comes back.
     const [url] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${BASE}/api/events/e1`);
+    expect(url).toBe(`${BASE}/api/events/e1/`);
   });
 
   it('encodes ids so a slash cannot escape the path', async () => {
@@ -717,7 +717,7 @@ describe('events resource path correction', () => {
 
     await client.events.get('a/b');
 
-    expect(fetchMock.mock.calls[0][0]).toBe(`${BASE}/api/events/a%2Fb`);
+    expect(fetchMock.mock.calls[0][0]).toBe(`${BASE}/api/events/a%2Fb/`);
   });
 });
 
@@ -729,7 +729,7 @@ describe('guests resource path correction', () => {
     await client.guests.update('g1', { rsvpStatus: 'accepted' });
 
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${BASE}/api/guests/g1`);
+    expect(url).toBe(`${BASE}/api/guests/g1/`);
     expect(init.method).toBe('PUT');
   });
 

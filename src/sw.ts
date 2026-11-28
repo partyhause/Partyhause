@@ -22,25 +22,46 @@ declare const self: ServiceWorkerGlobalScope & {
 };
 
 self.skipWaiting();
-self.clients.claim();
+// `clients.claim()` must run from inside a lifecycle event, not at top level:
+// at module scope the worker is still installing, and claiming clients from a
+// non-active worker throws `InvalidStateError: Only the active worker can claim
+// clients`. The dev service worker registers on every HMR change, so this race
+// fires constantly in development. Production only surfaced it rarely.
+self.addEventListener('activate', (event: ExtendableEvent) => {
+  event.waitUntil(self.clients.claim());
+});
 
 cleanupOutdatedCaches();
 
-// Precache manifest is injected by vite-plugin-pwa
-precacheAndRoute(self.__WB_MANIFEST);
+// Precache manifest is injected by vite-plugin-pwa.
+// In `injectManifest` mode under `devOptions.enabled`, `__WB_MANIFEST` is an
+// empty array — the dev worker is generated before the build's precache list
+// exists. `createHandlerBoundToURL('index.html')` against an empty precache
+// throws `non-precached-url` on the first navigation match, which fails the
+// worker's evaluation entirely and cascades into a failed registration. Guard
+// both on a non-empty manifest.
+const precacheManifest = self.__WB_MANIFEST;
+if (Array.isArray(precacheManifest) && precacheManifest.length > 0) {
+  precacheAndRoute(precacheManifest);
 
-// Navigation fallback for SPA (denylist privacy/terms/support)
-registerRoute(
-  new NavigationRoute(
-    createHandlerBoundToURL('index.html'),
-    {
-      denylist: [/^\/(?:privacy|terms|support)\.html$/],
-    }
-  ));
+  // Navigation fallback for SPA (denylist privacy/terms/support)
+  registerRoute(
+    new NavigationRoute(
+      createHandlerBoundToURL('index.html'),
+      {
+        denylist: [/^\/(?:privacy|terms|support)\.html$/],
+      }
+    ));
+}
 
-// API calls: network-first with 10s timeout, fallback to cache
+// API calls: network-first with 10s timeout, fallback to cache.
+// Auth routes are excluded: a cached login/verify response is a cached session,
+// it outlives the credentials it was issued for, and NetworkFirst would still
+// serve the stale copy if the network came back 500.
 registerRoute(
-  ({ url }) => url.pathname.startsWith('/api/'),
+  ({ url }) =>
+    url.pathname.startsWith('/api/') &&
+    !url.pathname.startsWith('/api/auth/'),
   new NetworkFirst({
     cacheName: 'api-cache',
     networkTimeoutSeconds: 10,

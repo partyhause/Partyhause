@@ -279,7 +279,7 @@ function resolveNginxLocation(
 }
 
 describe('web container nginx routing', () => {
-  const conf = fs.readFileSync(path.join(ROOT, 'nginx.conf'), 'utf8');
+  const conf = fs.readFileSync(path.join(ROOT, 'docker', 'nginx.conf'), 'utf8');
   const locations = parseNginxLocations(conf);
 
   const resolve = (uri: string): NginxLocation => {
@@ -437,7 +437,7 @@ describe('browser RSVP route boundary', () => {
 
   it('sets a no-referrer policy before the RSVP route loads', () => {
     const html = fs.readFileSync(path.resolve(ROOT, 'index.html'), 'utf8');
-    const nginx = fs.readFileSync(path.resolve(ROOT, 'nginx.conf'), 'utf8');
+    const nginx = fs.readFileSync(path.resolve(ROOT, 'docker', 'nginx.conf'), 'utf8');
     expect(html).toContain('<meta name="referrer" content="no-referrer"');
     expect(nginx).toMatch(/location \^~ \/join\/ \{[\s\S]*Cache-Control "no-store"[\s\S]*Referrer-Policy "no-referrer"/);
     expect(nginx).toMatch(/location \^~ \/join\/ \{[\s\S]*access_log off[\s\S]*X-Robots-Tag "noindex, nofollow, noarchive"/);

@@ -107,7 +107,11 @@ describe('PartyPlateSelection', () => {
 
     render(<PartyPlateSelection {...defaultProps} />);
 
-    expect(screen.getByText(/Failed to load/)).toBeInTheDocument();
+    // The heading and the reason line both contain the phrase, so a bare
+    // /Failed to load/ matches two nodes and testing-library throws. Assert
+    // the heading and that the server's message reached the page.
+    expect(screen.getByRole('heading', { name: 'Failed to load templates' })).toBeInTheDocument();
+    expect(screen.getByText('Failed to load')).toBeInTheDocument();
   });
 
 

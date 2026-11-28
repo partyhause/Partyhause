@@ -19,7 +19,10 @@ describe('Brand tokens - web', () => {
     // triple must decode to.
     expect(css).toContain('--coral-500: 9 100% 60%');
     expect(css).toContain('--coral-700: 7 79% 42%');
-    expect(css).toContain('--cream-50: 38 35% 97%');
+    // cream-50 is the app background, and its lightness is 95%, not 97% —
+    // the 97% figure is the coral-50 tint. The comment beside each triple in
+    // the token file is the decoding authority, and this one reads #F5F0E6.
+    expect(css).toContain('--cream-50: 38 35% 95%');
   });
 
   it('index.css imports the token files before tailwind directives', async () => {

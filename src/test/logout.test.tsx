@@ -27,16 +27,68 @@ vi.mock('@/lib/events', () => ({
 // The username gate fetches /api/users/me/onboarding through the shared
 // transport, whose 15s timeout (plus react-query's retry) is longer than the
 // whole suite. jsdom has no API to answer it, so the request would hang and
-// the gate would spin forever on isLoading. Rejecting immediately is also the
-// honest simulation: the gate is specified to fail open on an unreachable
-// status endpoint.
+// the gate would spin forever on isLoading.
+//
+// The gate renders its retry screen on *error*, not on null state, so an
+// `{ data: null }` failure answer blocks every signed-in surface this suite
+// exercises — the dashboard these tests assert on never renders, and each case
+// fails with "Unable to find an element with the text: PartyHause". The honest
+// simulation of a user with a settled handle is a successful answer whose
+// `show_picker` is false, which is what the gate treats as "no picker needed".
+// The comment above also claimed the gate fails open on an unreachable
+// endpoint; OnboardingGate.tsx:41-59 does the opposite on purpose.
 vi.mock('@/lib/api-client', async (importOriginal) => {
   const mod = await importOriginal<Record<string, unknown>>();
   return {
     ...mod,
     apiGet: vi.fn(async (path: string) => {
+      // Order matters: `/api/onboarding` also matches `includes('/onboarding')`,
+      // and the first branch here used to swallow it and hand the username
+      // state to useFunnelState, whose ProtectedRoute then dereferenced a
+      // `flow` that was not there (ProtectedRoute.tsx:34).
+      if (path.startsWith('/api/onboarding')) {
+        // ProtectedRoute reads the funnel as a hard gate (ProtectedRoute.tsx:34)
+        // and redirects to flow.current_step when it is set, so a null answer
+        // sends every signed-in surface to the funnel instead of the dashboard.
+        // The full flow view is required: JourneySetupCard and JourneyShell
+        // dereference flow.steps and every field of FunnelFlowView.
+        return {
+          data: {
+            flow: {
+              schema_version: '1',
+              steps: [],
+              current_step: null,
+              completed: true,
+              blocked_by_paywall: false,
+            },
+            answers: {},
+            entitlement: {
+              plan: 'free',
+              status: 'none',
+              is_entitled: false,
+              can_use_ai: false,
+              trial_ends_at: null,
+              trial_days_remaining: null,
+              paywall: { show: false, reason: null },
+            },
+          },
+          error: null,
+        };
+      }
       if (path.includes('/onboarding')) {
-        return { data: null, error: { message: 'unreachable', status: 0, code: 'NETWORK' } };
+        return {
+          data: {
+            username: 'testuser',
+            display_name: 'Test User',
+            username_is_generated: false,
+            has_chosen_username: true,
+            show_picker: false,
+            skippable: false,
+            can_change_at: null,
+            suggestions: [],
+          },
+          error: null,
+        };
       }
       return { data: null, error: { message: 'unreachable', status: 0, code: 'NETWORK' } };
     }),
