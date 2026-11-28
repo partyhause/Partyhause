@@ -5,6 +5,7 @@
 // keys by invalidating them, so components never need to know the transport.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { usePartyStore } from '@/store/usePartyStore';
 import { apiGet, apiPost } from '@/lib/api-client';
 
 export interface NotificationActor {
@@ -33,8 +34,10 @@ export const UNREAD_COUNT_KEY = ['notifications', 'unread-count'] as const;
 const POLL_INTERVAL_MS = 60_000;
 
 export function useNotifications(limit = 30) {
+  const user = usePartyStore((s) => s.user);
   return useQuery({
     queryKey: [...NOTIFICATIONS_KEY, limit],
+    enabled: Boolean(user),
     queryFn: async (): Promise<AppNotification[]> => {
       const { data, error } = await apiGet<{ notifications: AppNotification[] }>(
         `/api/notifications?limit=${limit}`,
@@ -48,8 +51,14 @@ export function useNotifications(limit = 30) {
 }
 
 export function useUnreadCount() {
+  // Both endpoints are `SessionAuthMixin`: no token means 401, and the poll
+  // makes that permanent — one unauthenticated request every 60s until the
+  // window reloads. Gate on a session the same way `useOnboardingState` and
+  // `useFunnelState` do, so a signed-out visitor never sends one at all.
+  const user = usePartyStore((s) => s.user);
   return useQuery({
     queryKey: UNREAD_COUNT_KEY,
+    enabled: Boolean(user),
     queryFn: async (): Promise<number> => {
       const { data, error } = await apiGet<{ count: number }>('/api/notifications/unread-count');
       if (error) throw new Error(error.message);
