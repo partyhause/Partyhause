@@ -1,6 +1,3 @@
-import uuid
-from datetime import datetime, timedelta, timezone as dt_timezone
-
 from django.conf import settings
 from rest_framework import status
 from rest_framework.response import Response
@@ -38,16 +35,25 @@ class NegotiateView(SessionAuthMixin, APIView):
 
         user_id = str(request.user.id)
         # TTL 60 minutes, matching the Express implementation.
-        expires_at = datetime.now(dt_timezone.utc) + timedelta(minutes=60)
+        minutes_to_expire = 60
 
         try:
+            # `minutes_to_expire`, not `expires_at`: the 1.4.0 signature the
+            # original call was written against does not exist. 1.4.0 is
+            # absent from PyPI entirely (CI died on "No matching distribution
+            # found", which is why the Django step could not install its own
+            # requirements at all), and the newest published version, 1.3.0,
+            # takes an integer count of minutes rather than a datetime.
+            #
+            # The return type changed shape too: 1.3.0 returns a plain JSON
+            # dict, so the URL is `token['url']` rather than `token.url`.
             token = service.get_client_access_token(
                 user_id=user_id,
                 roles=[f'webpubsub.joinLeaveGroup.{user_id}'],
-                expires_at=expires_at,
+                minutes_to_expire=minutes_to_expire,
             )
-            # The token.url is the full WebSocket URL including the access token.
-            return Response({'configured': True, 'url': token.url})
+            # `url` is the full WebSocket URL including the access token.
+            return Response({'configured': True, 'url': token['url']})
         except Exception:
             return Response(
                 {'configured': False, 'url': None, 'error': 'Failed to obtain token'},

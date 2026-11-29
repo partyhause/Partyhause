@@ -80,12 +80,31 @@ jobs:
       - name: Export iOS bundle
         run: npm run build:ios:export
 
+      # Pin the interpreter before anything pip-related. Without this the job
+      # uses ubuntu-latest's default python3 (3.13), which `Django==4.2.30`
+      # does not support and on which `azure-messaging-webpubsubservice==1.4.0`
+      # cannot be installed at all (it is absent from PyPI's sdists; the step
+      # died on "No matching distribution found"). 3.11 is the newest version
+      # Django 4.2 supports, and the range the requirements were resolved
+      # against.
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
       - name: Django - check
         run: |
           cd django
           python3 -m pip install -r requirements.txt
           python3 manage.py check
 
+      # `makemigrations --check --dry-run` fails when a model differs from its
+      # migrations, which catches a generated migration that was never
+      # committed — the same "uncommitted work reaches CI" shape that kept
+      # `scripts/enroll-production-migrations.cjs` stale for weeks.
+      #
+      # `migrate --plan` additionally fails against the committed tree when the
+      # graph cannot be planned.
       - name: Django - migrations
         run: |
           cd django
