@@ -65,8 +65,18 @@ const MIGRATIONS = [
   },
   {
     name: '20261022000000_onboarding_interests',
-    checksum: 'c6eab7e0ffe139a15a76b37c21eabb318eb8808984e350fa8af7f295e059add4',
+    checksum: 'a5a49e3ab346d4879267c136de3641840a20fa70f2f3eafee31f0d5643652432',
     file: path.join(REPOSITORY_ROOT, 'prisma/migrations/20261022000000_onboarding_interests/migration.sql'),
+  },
+  {
+    name: '20261112000000_partyboard_operations_room',
+    checksum: '5386b64d541e94b3e50d8eab5254e8d5fa760c63b61a1d3fc800b603921a9f0e',
+    file: path.join(REPOSITORY_ROOT, 'prisma/migrations/20261112000000_partyboard_operations_room/migration.sql'),
+  },
+  {
+    name: '20261126000000_django_auth_columns',
+    checksum: 'c5d0ec96e7a9b82d82e5506cdce658f94e2425693493a0db935684c079ef9414',
+    file: path.join(REPOSITORY_ROOT, 'prisma/migrations/20261126000000_django_auth_columns/migration.sql'),
   },
 ];
 
