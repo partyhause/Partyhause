@@ -5,9 +5,30 @@ import uuid
 
 class Migration(migrations.Migration):
 
+    # `('accounts', '__latest__')` here was the defect that stopped production
+    # booting. `__latest__` is not a fixed point: it expands to whatever the
+    # newest `accounts` migration happens to be AT MIGRATE TIME, so the edge
+    # this migration records in `django_migrations` silently moves as the
+    # `accounts` app grows.
+    #
+    # Production enrolled this migration when `accounts` had only `0001`, so
+    # its recorded dependency was `accounts/0001`. `accounts` then gained
+    # `0002` and `0003`, `__latest__` now resolves to `0003`, and Django's
+    # consistency check reads the history as "applied before its dependency":
+    #
+    #   InconsistentMigrationHistory: Migration external_events.0001_initial
+    #   is applied before its dependency accounts.0003_alter_user_id
+    #
+    # That check runs before ANY migration, so it is not a partial failure —
+    # `migrate_safe` aborts and no subsequent migration applies. The API still
+    # serves, because `docker/entrypoint.sh` starts nginx regardless, which is
+    # why this looked like "deployed fine" while nothing had migrated.
+    #
+    # Pin it to the migration that existed when this was enrolled. A pinned
+    # dependency cannot drift, so re-reading the history stays consistent.
     dependencies = [
         ('events', '0001_initial'),
-        ('accounts', '__latest__'),
+        ('accounts', '0001_initial'),
     ]
 
     operations = [
