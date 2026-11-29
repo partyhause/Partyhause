@@ -6,8 +6,44 @@ import uuid
 
 class Migration(migrations.Migration):
 
+    # This is the migration that converts `users.id` from `uuid` to `text`. On
+    # a database where any table still has a `uuid` FK pointing at `users.id`,
+    # converting the column FIRST breaks that constraint, which is what
+    # production is hitting on every boot:
+    #
+    #   ProgrammingError: foreign key constraint
+    #   "template_usage_user_id_20cc43d6_fk_users_id" cannot be implemented
+    #   DETAIL: Key columns "user_id" and "id" are of incompatible types:
+    #   uuid and text.
+    #
+    # `event_templates/0006` converts `templates.author_id` and the
+    # `template_usage` FKs to text, but it declared a dependency on
+    # `accounts/0003` — which is DOWNSTREAM of this migration — so the repair
+    # was scheduled after the damage. Django aborts the whole run at the first
+    # failed operation, so the repair was never reached: production has been
+    # booting on the pre-sweep schema with every `migrate` failing, which
+    # looks like a healthy app because `entrypoint.sh` starts nginx regardless.
+    #
+    # Depend on `event_templates/0006` so the FK columns are converted BEFORE
+    # this migration converts the column they reference. There is no cycle:
+    # `event_templates` never depends on `accounts/0002` or `0003`.
     dependencies = [
         ('accounts', '0001_initial'),
+        # Reconcile every column that references `users.id` BEFORE this
+        # migration converts `users.id` itself.
+        #
+        # Converting `users.id` first is what breaks production on every boot:
+        # any table still carrying a `uuid` FK to it cannot implement its
+        # constraint once the referenced column is `text`.
+        #
+        #   ProgrammingError: foreign key constraint
+        #   "template_usage_user_id_20cc43d6_fk_users_id" cannot be implemented
+        #   DETAIL: incompatible types: uuid and text.
+        #
+        # `event_templates/0007` brings all of them to `text` in one
+        # transaction regardless of their current shape, so this migration
+        # only ever sees columns that already agree with it.
+        ('event_templates', '0007_reconcile_user_fk_column_types'),
     ]
 
     operations = [

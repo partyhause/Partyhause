@@ -104,28 +104,27 @@ def revert_author_id_to_uuid(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
+    # SUPERSEDED BY 0007 — THIS MIGRATION IS NOW A NO-OP.
+    #
+    # It used to convert `templates.author_id` and create the FK. That was the
+    # wrong shape for a fix: converting one column at a time is what produced
+    # production's half-converted state in the first place, and it cannot be
+    # ordered safely because the correct order depends on the database:
+    #
+    #   * Prisma-built DB: users.id, author_id, user_id all `text` already
+    #   * Django-built DB: users.id `uuid`, FKs `uuid` — FK must convert AFTER
+    #   * production:        users.id `text`, FKs `uuid` — FK must convert BEFORE
+    #
+    # No single ordering satisfies all three. `event_templates/0007` reconciles
+    # all of them in ONE transaction instead, which is order-independent.
+    #
+    # Left as a no-op rather than deleted, because a database that already ran
+    # the old version of this migration has it recorded in `django_migrations`
+    # and a delete would leave an orphaned row.
     dependencies = [
         ("event_templates", "0005_alter_eventtemplate_id_alter_templateusage_event_id_and_more"),
-        # 0002 and 0003 both converted users.id to text. Depending on either is
-        # sufficient; 0003 is the one that leaves it at its final shape.
-        ("accounts", "0003_alter_user_id"),
+        ("accounts", "0001_initial"),
     ]
 
     operations = [
-        migrations.RunPython(convert_author_id_to_text, revert_author_id_to_uuid),
-        # Rebuild the constraint from the model definition. AlterField inspects
-        # the database, so a database that already carries the FK is left as it
-        # is, which is what makes this safe to re-run.
-        migrations.AlterField(
-            model_name="eventtemplate",
-            name="author",
-            field=models.ForeignKey(
-                blank=True,
-                db_column="author_id",
-                null=True,
-                on_delete=django.db.models.deletion.CASCADE,
-                related_name="event_templates",
-                to=settings.AUTH_USER_MODEL,
-            ),
-        ),
     ]
