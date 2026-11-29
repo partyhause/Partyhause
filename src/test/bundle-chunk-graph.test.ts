@@ -371,6 +371,69 @@ describe('web container nginx routing', () => {
   it('keeps robots.txt on its own one-hour policy', () => {
     expect(resolve('/robots.txt').body).toContain('max-age=3600');
   });
+
+  // nginx inherits `add_header` from an enclosing block ONLY IF the current
+  // level declares none of its own. So every location that sets a
+  // `Cache-Control` — which is what makes the caching rules above work at
+  // all — loses the security headers declared at server level unless it
+  // restates them.
+  //
+  // That rule already shipped a defect: the app shell was served with no
+  // Content-Security-Policy and no X-Frame-Options, so every page was
+  // framable. The `<meta http-equiv>` CSP in index.html could not cover it,
+  // because `frame-ancestors` is ignored in a meta element by design — which
+  // is exactly the console warning that surfaced this.
+  //
+  // These assertions pin the outcome, so the next location added with its own
+  // `add_header` fails here instead of in production.
+  describe('security headers survive add_header inheritance', () => {
+    // Paths that render the app shell or a legal page. Each needs the
+    // scripting policy and the framing control; a location serving the shell
+    // without them is the defect above.
+    const htmlPaths = ['/', '/index.html', '/auth', '/dashboard', '/join/token123', '/terms.html'];
+
+    const header = (uri: string, name: string) =>
+      new RegExp(`add_header ${name} `, 'i').test(resolve(uri).body);
+
+    it.each(htmlPaths)('%s carries a CSP, framing control and HSTS', (uri) => {
+      expect(header(uri, 'Content-Security-Policy'), `${uri} has no CSP header`).toBe(true);
+      expect(header(uri, 'X-Frame-Options'), `${uri} has no X-Frame-Options header`).toBe(true);
+      expect(header(uri, 'Strict-Transport-Security'), `${uri} has no HSTS header`).toBe(true);
+    });
+
+    it('never declares a Cache-Control without restating the security headers', () => {
+      // The inverse guard: the shape that used to break is a location with its
+      // own `add_header Cache-Control` and no CSP. Listing the offenders makes
+      // the failure actionable rather than a bare boolean.
+      //
+      // Non-HTML locations are excluded on purpose. A stylesheet, a font or a
+      // service worker cannot be framed and carries no markup, so a CSP there
+      // is noise; the ones that matter are the shell paths and legal pages,
+      // which the per-path test above covers directly.
+      //
+      // Excluded by shape: the fingerprinted asset directory, the file
+      // extension regexes, `.well-known/`, robots.txt, the workbox fingerprint
+      // pattern, and the service worker and manifest that runtime caching
+      // serves directly. Anything that renders HTML is NOT excluded, which is
+      // the point — a new HTML location that forgets the headers fails here.
+      const isNonHtml = (loc: NginxLocation) =>
+        loc.pattern === '/assets/' ||
+        loc.pattern === '/robots.txt' ||
+        loc.pattern === '/.well-known/' ||
+        loc.pattern === '/sw.js' ||
+        loc.pattern === '/registerSW.js' ||
+        loc.pattern === '/manifest.webmanifest' ||
+        /\.\(/.test(loc.pattern) ||
+        loc.pattern.includes('workbox-');
+
+      const offenders = locations
+        .filter((loc) => /add_header Cache-Control /.test(loc.body))
+        .filter((loc) => !new RegExp('add_header Content-Security-Policy ', 'i').test(loc.body))
+        .filter((loc) => !isNonHtml(loc))
+        .map((loc) => `${loc.modifier} ${loc.pattern}`.trim());
+      expect(offenders).toEqual([]);
+    });
+  });
 });
 
 describe('web container PWA assets', () => {
