@@ -10,23 +10,29 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('event_templates', '0004_fix_templateusage_fk'),
-        # The `templateusage.user` and `eventtemplate.author` FKs point at
-        # `users.id`, and that column was converted from `uuid` to `text` by
-        # `accounts/0003_alter_user_id`. Pinning `accounts/0002` (which made
-        # the same change on the way to its final shape) orders the two apps so
-        # this migration NEVER rewrites a FK and leaves it pointing at a
-        # column that has not been converted yet.
+        # `accounts/0001_initial`, NOT `0002`/`0003`.
         #
-        # Without the dependency the order is whichever the planner picks.
-        # It picked accounts first for everything else and left this one FK at
-        # `uuid`, so `users.id` ended up `text` and the constraint could not be
-        # implemented. Every DB-backed route then answered 500:
+        # This migration originally pinned `accounts/0002` to order the FK
+        # conversion after `users.id` became text. That was backwards for this
+        # migration: it converts the FK columns themselves, so it must run
+        # BEFORE the referenced column is converted, not after. Production's
+        # boot log is the evidence — `accounts.0002` runs, converts `users.id`,
+        # and the `template_usage` FK breaks before any repair is reached:
         #
-        #   django.db.utils.ProgrammingError: foreign key constraint
+        #   ProgrammingError: foreign key constraint
         #   "template_usage_user_id_20cc43d6_fk_users_id" cannot be implemented
         #   DETAIL: Key columns "user_id" and "id" are of incompatible types:
         #   uuid and text.
-        ('accounts', '0002_alter_user_id_alter_user_password'),
+        #
+        # Pinning `0002` here would also form a cycle, because `accounts/0002`
+        # now depends on `event_templates/0006`, which depends on this
+        # migration:
+        #   accounts/0002 -> event_templates/0006 -> event_templates/0005
+        #     -> accounts/0002
+        #
+        # `accounts/0001_initial` is enough: nothing here reads `users.id`'s
+        # type, it only rewrites these two FK fields.
+        ('accounts', '0001_initial'),
     ]
 
     operations = [
