@@ -4,6 +4,8 @@ from django.utils import timezone
 import uuid
 from typing import Optional
 
+from partyhause.model_utils import uuid_str
+
 from .encryption import decrypt_value, encrypt_value
 
 
@@ -51,7 +53,14 @@ class ExternalProviderConfig(models.Model):
 class ExternalSyncRun(models.Model):
     """One execution of a provider sync. Records status and outcome for polling."""
 
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # Part of the UUIDField -> CharField/TextField sweep. `accounts.User.id`
+    # is `TextField`, and `ExternalSyncRun.user` is a FK into it, so this
+    # primary key has to match the type that is already committed in the
+    # migration (`0003_alter_externalsyncrun_id`). Leaving the model on
+    # `UUIDField` puts the two in contradiction: `makemigrations --check`
+    # then asks for a migration that reverts the column back to uuid, which
+    # is the exact drift that fails CI's Django step.
+    id = models.CharField(primary_key=True, default=uuid_str, editable=False, max_length=64)
     provider = models.CharField(max_length=100, db_index=True)
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

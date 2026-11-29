@@ -17,5 +17,15 @@ azure-communication-email==1.1.0
 resend==0.8.0
 bleach==6.2.0
 httpx==0.28.1
-azure-messaging-webpubsubservice==1.4.0
+# 1.4.0 does not exist: it is absent from PyPI's sdists, so `pip install -r
+# requirements.txt` fails outright on a clean machine with "No matching
+# distribution found" — which is exactly how the CI Django step was dying,
+# before it ever reached `manage.py check`. 1.3.0 is the newest published
+# version and is pinned deliberately rather than floated.
+#
+# The API differs from whatever 1.4.0 was meant to be: `get_client_access_token`
+# takes `minutes_to_expire: int` rather than `expires_at: datetime`, and returns
+# a plain JSON dict rather than an object, so `token['url']` not `token.url`.
+# `django/realtime/views.py` is written against the 1.3.0 surface.
+azure-messaging-webpubsubservice==1.3.0
 nest-asyncio==1.6.0
