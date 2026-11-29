@@ -67,6 +67,20 @@ const ONBOARDING_QUERY_KEY = ['onboarding', 'me'] as const;
 const AVAILABILITY_DEBOUNCE_MS = 400;
 
 /**
+ * A query that could not be answered.
+ *
+ * Carries the server's own classification rather than a formatted string, so a
+ * caller can tell the two situations that need opposite responses: a transport
+ * failure (retry, the network may recover) and a 401 SESSION_REVOKED (the
+ * session is gone, retrying can only re-ask the same question). `message` stays
+ * for display and is unchanged.
+ */
+export interface OnboardingQueryError extends Error {
+  status?: number;
+  code?: string;
+}
+
+/**
  * Read the caller's onboarding state.
  *
  * @returns The state, its loading and error flags, and a `refresh` that forces
@@ -76,7 +90,7 @@ export function useOnboardingState() {
   const user = usePartyStore((s) => s.user);
   const queryClient = useQueryClient();
 
-  const query = useQuery<OnboardingState | null, Error>({
+  const query = useQuery<OnboardingState | null, OnboardingQueryError>({
     queryKey: ONBOARDING_QUERY_KEY,
     enabled: Boolean(user),
     staleTime: 0,
@@ -84,7 +98,7 @@ export function useOnboardingState() {
     retry: 1,
     queryFn: async () => {
       const { data, error } = await apiGet<OnboardingState>('/api/users/me/onboarding');
-      if (error) throw new Error(error.message);
+      if (error) throw Object.assign(new Error(error.message), { status: error.status, code: error.code });
       return data;
     },
   });
@@ -97,6 +111,13 @@ export function useOnboardingState() {
     state: query.data ?? null,
     isLoading: query.isLoading,
     error: query.error ? query.error.message : null,
+    /** The server's own classification of the failure. Null unless `error` is set. */
+    errorKind: query.error
+      ? {
+          status: query.error.status,
+          code: query.error.code,
+        }
+      : null,
     refresh,
   };
 }

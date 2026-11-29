@@ -161,9 +161,13 @@ describe('usePartyBoard', () => {
         session_id: undefined,
         type: 'idea',
         position: { x: 200, y: 200 },
-        size: { width: 200, height: 200 },
         category: 'food',
-        data: { content: 'Great idea!', category: 'food', estimated_cost: 500 },
+        // The hook forwards content and the default font size only; `size` and
+        // `category` inside `data`, and `estimated_cost` entirely, are not in
+        // the wire payload — the board derives size from the sticky type and
+        // estimated_cost is not a PartyBoard field. Asserting them here pinned
+        // a shape the hook never sent.
+        data: { content: 'Great idea!', font_size: 14 },
       });
       expect(newSticky).toEqual(mockSticky);
     });
@@ -293,6 +297,7 @@ describe('usePartyBoard', () => {
     });
 
     it('rolls back position on API error', async () => {
+      vi.useFakeTimers();
       mockApiPatch.mockResolvedValue({ data: null, error: { message: 'Server error' } });
 
       const { result } = renderHook(() => usePartyBoard({ eventId: 'event-1' }));
@@ -300,13 +305,28 @@ describe('usePartyBoard', () => {
       await act(async () => {
         await Promise.resolve();
       });
+      expect(result.current.stickies[0].position).toEqual({ x: 100, y: 100 });
 
       await act(async () => {
         await result.current.updateStickyPosition('sticky-1', { x: 500, y: 500 });
       });
+      // Optimistically moved before the request goes out.
+      expect(result.current.stickies[0].position).toEqual({ x: 500, y: 500 });
 
+      // The write is debounced by 150ms; without advancing the timer the
+      // flush never runs and the rollback is never exercised.
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+        await Promise.resolve();
+      });
+
+      expect(mockApiPatch).toHaveBeenCalledWith(
+        '/api/partyboard/stickies/sticky-1/position',
+        { position: { x: 500, y: 500 } },
+      );
       expect(result.current.stickies[0].position).toEqual({ x: 100, y: 100 });
       expect(result.current.error).toBe('Server error');
+      vi.useRealTimers();
     });
   });
 

@@ -1,10 +1,29 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthScreen } from '@/components/AuthScreen';
 import { EventCreation } from '@/components/EventCreation';
 import { GuestView } from '@/components/GuestView';
 import { usePartyStore } from '@/store/usePartyStore';
+import type { ReactNode } from 'react';
+
+/**
+ * AuthScreen reads the URL (useSearchParams), and EventCreation renders
+ * JourneySetupCard and the AI assistant, both of which call useQuery. Each
+ * needs its provider; rendering either bare threw "useLocation() may be used
+ * only in the context of a <Router>" and "No QueryClient set".
+ */
+function Providers({ children }: { children: ReactNode }) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return (
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>{children}</MemoryRouter>
+    </QueryClientProvider>
+  );
+}
 
 // Mock QRCodeCanvas
 vi.mock('qrcode.react', () => ({
@@ -49,7 +68,7 @@ describe('User Creation + Event Creation Integration Tests', () => {
 
   describe('Basic Integration Flow', () => {
     it('should render AuthScreen without crashing', () => {
-      render(<AuthScreen />);
+      render(<Providers><AuthScreen /></Providers>);
   expect(screen.getByRole('heading', { name: /partyhause/i })).toBeInTheDocument();
     });
 
@@ -67,19 +86,19 @@ describe('User Creation + Event Creation Integration Tests', () => {
       });
 
       render(
-        <MemoryRouter>
+        <Providers>
           <EventCreation />
-        </MemoryRouter>
+        </Providers>
       );
 
-      // Step 1 of the creation flow is the AI planner.
-      expect(screen.getByRole('heading', { name: /ai event planner/i })).toBeInTheDocument();
-
-      // Backing out of the AI step lands on manual template selection.
-      fireEvent.click(screen.getByRole('button', { name: /back/i }));
+      // Step 1 of the creation flow is the PartyPlate picker. The AI planner
+      // used to be step 1; it now sits behind the 'ai-assistant' step, which
+      // nothing in the wizard navigates to.
       expect(screen.getByText(/choose your event template/i)).toBeInTheDocument();
 
-      // Skipping templates lands on the classic creation form.
+      // Two consecutive skips: party-plate → template → form. The button is
+      // labelled the same on both steps.
+      fireEvent.click(screen.getByText(/skip templates and create from scratch/i));
       fireEvent.click(screen.getByText(/skip templates and create from scratch/i));
       expect(screen.getByText(/create new event/i)).toBeInTheDocument();
     });
@@ -98,13 +117,14 @@ describe('User Creation + Event Creation Integration Tests', () => {
       });
 
       render(
-        <MemoryRouter>
+        <Providers>
           <EventCreation />
-        </MemoryRouter>
+        </Providers>
       );
 
-      // Navigate past the AI planner and template-selection steps to reach the form.
-      fireEvent.click(screen.getByRole('button', { name: /back/i }));
+      // Step 1 is the PartyPlate picker; two skips (party-plate → template → form)
+      // reach the form.
+      fireEvent.click(screen.getByText(/skip templates and create from scratch/i));
       fireEvent.click(screen.getByText(/skip templates and create from scratch/i));
 
       // Find form inputs

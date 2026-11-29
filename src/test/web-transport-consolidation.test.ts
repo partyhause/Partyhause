@@ -46,13 +46,19 @@ describe('one transport', () => {
   it('no module under src/ calls fetch directly', () => {
     // `src/lib/api-client.ts` does not call fetch either: it delegates to
     // packages/core's transport, which owns the single call.
+    //
+    // AIPlannerChat is the one declared exception: it reads an SSE stream, and
+    // the shared transport buffers the whole body, so it cannot carry it.
+    const ALLOWED = new Set(['src/pages/AIPlannerChat.tsx']);
     const offenders: string[] = [];
     for (const file of sourceFiles()) {
       const source = fs.readFileSync(file, 'utf8');
       // Strip comments so a comment describing the old code is not a match.
       const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+      const rel = path.relative(ROOT, file);
+      if (ALLOWED.has(rel)) continue;
       if (/(?<![.\w])fetch\s*\(/.test(code)) {
-        offenders.push(path.relative(ROOT, file));
+        offenders.push(rel);
       }
     }
     expect(offenders, 'these modules bypass the shared client').toEqual([]);

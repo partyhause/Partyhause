@@ -285,7 +285,7 @@ describe('the shared RSVP resource', () => {
     await client().rsvp.resolve('tok_1');
 
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${BASE}/api/rsvp/resolve`);
+    expect(url).toBe(`${BASE}/api/rsvp/resolve/`);
     expect(init.method).toBe('POST');
     expect(JSON.parse(String(init.body))).toEqual({ token: 'tok_1' });
     // No Authorization header, because the read is public and must work for a
@@ -330,7 +330,7 @@ describe('the shared RSVP resource', () => {
     await client().rsvp.respond('tok_1', 'accepted', 3);
 
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${BASE}/api/rsvp`);
+    expect(url).toBe(`${BASE}/api/rsvp/`);
     expect(init.method).toBe('PUT');
     // exactKeys() on the server rejects anything beyond these three.
     expect(JSON.parse(String(init.body))).toEqual({

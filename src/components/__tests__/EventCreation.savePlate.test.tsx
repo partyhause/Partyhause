@@ -83,7 +83,10 @@ describe('EventCreation saveAsPartyPlate integration', () => {
       expect(screen.getByTestId('party-plate-step')).toBeInTheDocument();
     });
 
-    expect(screen.getByText('Use AI')).toBeInTheDocument();
+    // The plate picker offers template selection only. "Use AI" belonged to a
+    // wizard step EventCreation no longer routes to — `ai-assistant` has no
+    // setter anywhere in the component, so asserting it here pinned text the
+    // first screen cannot show. The plate button is what this step exists for.
     expect(screen.getByText('Select Wedding')).toBeInTheDocument();
   });
 });

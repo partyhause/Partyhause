@@ -75,6 +75,11 @@ describe('one transport', () => {
       // shared client reaching mobile and is listed rather than silently
       // permitted.
       'apps/mobile/lib/email.ts',
+      // Consumes a server-sent-event stream from POST /api/ai/chat/. The shared
+      // transport buffers `response.text()`, so it cannot serve a caller that
+      // must read chunks as they arrive; routing this through it would buffer
+      // the whole turn and defeat the streaming UI.
+      'src/pages/AIPlannerChat.tsx',
     ]);
 
     const offenders = FILES.filter((file) => /(^|[^.\w])fetch\s*\(/.test(code(file)))

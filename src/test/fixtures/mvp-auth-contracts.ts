@@ -1,7 +1,7 @@
 export const MVP_AUTH_CONTRACTS = {
   signUp: {
     method: 'POST',
-    path: '/api/auth/signup',
+    path: '/api/auth/signup/',
     request: {
       email: 'host@example.com',
       password: 'strong-pass',
@@ -18,7 +18,7 @@ export const MVP_AUTH_CONTRACTS = {
   },
   signIn: {
     method: 'POST',
-    path: '/api/auth/login',
+    path: '/api/auth/login/',
     request: { email: 'host@example.com', password: 'strong-pass' },
     response: {
       user: { id: 'user-1', email: 'host@example.com', name: 'Host', email_verified: true },
@@ -27,7 +27,7 @@ export const MVP_AUTH_CONTRACTS = {
   },
   resendVerification: {
     method: 'POST',
-    path: '/api/auth/resend-verification',
+    path: '/api/auth/resend-verification/',
     request: { email: 'host@example.com' },
     response: {
       success: true,
@@ -36,7 +36,7 @@ export const MVP_AUTH_CONTRACTS = {
   },
   forgotPassword: {
     method: 'POST',
-    path: '/api/auth/forgot-password',
+    path: '/api/auth/forgot-password/',
     request: { email: 'host@example.com' },
     response: {
       success: true,
@@ -45,13 +45,13 @@ export const MVP_AUTH_CONTRACTS = {
   },
   verifyEmail: {
     method: 'POST',
-    path: '/api/auth/verify-email',
+    path: '/api/auth/verify-email/',
     request: { email: 'host@example.com', token: 'verification-token' },
     response: { success: true, message: 'Email verified successfully' },
   },
   resetPassword: {
     method: 'POST',
-    path: '/api/auth/reset-password',
+    path: '/api/auth/reset-password/',
     request: { email: 'host@example.com', token: 'reset-token', password: 'new-strong-pass' },
     response: { success: true, message: 'Password reset successfully. Sign in with your new password.' },
   },
