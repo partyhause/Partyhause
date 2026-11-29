@@ -13,20 +13,51 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AddField(
-            model_name='eventtemplate',
-            name='author',
-            field=models.ForeignKey(blank=True, db_column='author_id', null=True, on_delete=django.db.models.deletion.CASCADE, related_name='event_templates', to=settings.AUTH_USER_MODEL),
-        ),
-        migrations.AddField(
-            model_name='templateusage',
-            name='template',
-            field=models.ForeignKey(blank=True, db_column='template_id', null=True, on_delete=django.db.models.deletion.CASCADE, related_name='template_usage', to='event_templates.eventtemplate'),
-        ),
-        migrations.AddField(
-            model_name='templateusage',
-            name='user',
-            field=models.ForeignKey(blank=True, db_column='user_id', null=True, on_delete=django.db.models.deletion.CASCADE, related_name='template_usage_records', to=settings.AUTH_USER_MODEL),
+        # These three fields are declared here but must NOT emit DDL.
+        #
+        # The split, and why both halves are needed:
+        #   * 0002_create_tables creates the COLUMNS. Its `database_operations`
+        #     is a CreateModel that declares `author_id`, `template_id` and
+        #     `user_id`, so after 0002 the database has all three.
+        #   * 0002's `state_operations` only flips `managed` to True — it does
+        #     not declare the fields, so Django's model state does not have
+        #     them until something does.
+        #
+        # The original bare `AddField` did both halves: it added the field to
+        # state AND emitted `ADD COLUMN`. On a fresh database that failed with
+        #     ProgrammingError: column "author_id" of relation "templates"
+        #                       already exists
+        # because 0002 had already created it. That is what stopped an empty
+        # database installing at all — which is also why the local replay of
+        # the whole graph was impossible, and therefore why this defect went
+        # unnoticed: nothing in the repo could install itself.
+        #
+        # `SeparateDatabaseAndState` with no `database_operations` declares the
+        # field in state and emits nothing, which is the missing half. The
+        # `AddIndex` blocks below still resolve `template_id` and `user_id`,
+        # because AddIndex takes column names and these fields declare theirs.
+        #
+        # A Prisma-era deployment that never ran 0002 would genuinely lack the
+        # columns. That case needs its own `database_operations` that adds only
+        # what is absent — not a restore of the unconditional ADD COLUMN.
+        migrations.SeparateDatabaseAndState(
+            state_operations=[
+                migrations.AddField(
+                    model_name='eventtemplate',
+                    name='author',
+                    field=models.ForeignKey(blank=True, db_column='author_id', null=True, on_delete=django.db.models.deletion.CASCADE, related_name='event_templates', to=settings.AUTH_USER_MODEL),
+                ),
+                migrations.AddField(
+                    model_name='templateusage',
+                    name='template',
+                    field=models.ForeignKey(blank=True, db_column='template_id', null=True, on_delete=django.db.models.deletion.CASCADE, related_name='template_usage', to='event_templates.eventtemplate'),
+                ),
+                migrations.AddField(
+                    model_name='templateusage',
+                    name='user',
+                    field=models.ForeignKey(blank=True, db_column='user_id', null=True, on_delete=django.db.models.deletion.CASCADE, related_name='template_usage_records', to=settings.AUTH_USER_MODEL),
+                ),
+            ],
         ),
         migrations.AddIndex(
             model_name='eventtemplate',
