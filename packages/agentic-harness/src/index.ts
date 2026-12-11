@@ -21,8 +21,8 @@
  *   await harness.close();
  */
 
-export { Harness } from './harness.js';
-export type { HarnessOptions, McpClientConfig } from './harness.js';
+export { Harness, AgentQuotaError } from './harness.js';
+export type { HarnessOptions, McpClientConfig, AgentQuotaConfig } from './harness.js';
 
 export { runAgentLoop } from './agent/loop.js';
 export type { AgentMessage, AgentRuntime, AgentTurnResult, AgentLoopOptions } from './agent/loop.js';

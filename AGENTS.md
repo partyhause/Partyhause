@@ -247,9 +247,28 @@ one.
 | `/api/invites` | `POST /generate`, `POST /join`, `POST /convert-guest` |
 | `/api/cost-split` | `GET /:eventId`, `POST /`, `PUT /:id`, `DELETE /:id` |
 | `/api/ai` | `POST /chat`, `POST /extract-event-details` |
+| `/api/ai/agent/turns` | `POST /` (claim an agent turn), `PATCH /:id` (settle it) |
 | `/api/storage` | `POST /upload`, `DELETE /:blobName`, `GET /url/:blobName` |
 | `/api/realtime` | `GET /negotiate` |
 | `/api/notifications` | `GET /`, `GET /unread-count`, `POST /mark-read` |
+
+### Agent turn quota
+
+`Harness.run` claims once before the agent loop and settles once after it when `quota` is
+configured on the harness. One run can therefore make several LLM completions and MCP calls while
+consuming one turn, rather than charging per completion. Configure
+`quota: { baseUrl, headers: { Authorization: 'Bearer <user-jwt>' } }`; the example planner wires
+this to the same identity as its MCP clients. A 402 raises `AgentQuotaError` before any LLM call.
+Entitled accounts receive `turn_id: null` and have no usage row to settle.
+
+`POST /api/ai/agent/turns/` writes `agent_pending` under a per-user row lock, so concurrent runs
+cannot both pass the same free-turn count. `PATCH /api/ai/agent/turns/:id` accepts `completed` or
+`failed`; completion changes the row to billable `llm`, failure releases it. Only the owner can
+settle, repeated settlement is idempotent, and abandoned pending rows become `failed` after 15
+minutes so a crashed process cannot lock the account forever. `tests.test_agent_turn_quota` and
+`src/test/agent-turn-quota.test.ts` cover both sides of the lifecycle. Deploy
+`ai_chat.0002_agent_turn_sources` before enabling claims: it widens the Prisma-created
+`ai_usage_source_check` constraint to admit `agent_pending` and `failed`.
 
 ### Known API defects
 
