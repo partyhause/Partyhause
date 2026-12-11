@@ -16,6 +16,8 @@ from accounts.session_auth import SessionAuthMixin
 
 from .partyboard import HANDLERS as PARTYBOARD_HANDLERS
 from .partyboard import TOOLS as PARTYBOARD_TOOLS
+from .timeline import HANDLERS as TIMELINE_HANDLERS
+from .timeline import TOOLS as TIMELINE_TOOLS
 
 logger = logging.getLogger(__name__)
 
@@ -72,8 +74,13 @@ def _tool_result(response):
     }
 
 
-class PartyboardMcpView(SessionAuthMixin, APIView):
-    """POST /api/mcp/partyboard/ — PartyBoard MCP tools for the caller."""
+class McpView(SessionAuthMixin, APIView):
+    """Shared JSON-RPC dispatch for one feature's tool registry."""
+
+    tools = []
+    handlers = {}
+    server_name = 'partyhause'
+    instructions = ''
 
     # SessionAuthMixin.initial enforces a valid, verified bearer token before
     # this handler runs. Each tool then applies EventAccess through its REST
@@ -101,15 +108,12 @@ class PartyboardMcpView(SessionAuthMixin, APIView):
             return _response(request_id, {
                 'protocolVersion': PROTOCOL_VERSION,
                 'capabilities': {'tools': {'listChanged': False}},
-                'serverInfo': {'name': 'partyhause-partyboard', 'version': '1.0.0'},
-                'instructions': (
-                    'Read the board before changing it. Use partyboard tools only '
-                    'for events the current user may access.'
-                ),
+                'serverInfo': {'name': self.server_name, 'version': '1.0.0'},
+                'instructions': self.instructions,
             })
 
         if method == 'tools/list':
-            return _response(request_id, {'tools': PARTYBOARD_TOOLS})
+            return _response(request_id, {'tools': self.tools})
 
         if method != 'tools/call':
             return _error(request_id, METHOD_NOT_FOUND, f'Unknown method: {method}')
@@ -119,7 +123,7 @@ class PartyboardMcpView(SessionAuthMixin, APIView):
             return _error(request_id, INVALID_PARAMS, 'params must be an object')
         name = params.get('name')
         arguments = params.get('arguments') or {}
-        handler = PARTYBOARD_HANDLERS.get(name)
+        handler = self.handlers.get(name)
         if handler is None:
             return _error(request_id, INVALID_PARAMS, f'Unknown tool: {name}')
         if not isinstance(arguments, dict):
@@ -130,7 +134,31 @@ class PartyboardMcpView(SessionAuthMixin, APIView):
         except Exception:
             # Do not return exception text to the model: it may contain schema,
             # SQL or deployment details. The server log retains the traceback.
-            logger.exception('PartyBoard MCP tool failed: %s', name)
+            logger.exception('MCP tool failed on %s: %s', self.server_name, name)
             return _error(request_id, INTERNAL_ERROR, 'Tool execution failed')
 
         return _response(request_id, _tool_result(result))
+
+
+class PartyboardMcpView(McpView):
+    """POST /api/mcp/partyboard/ — PartyBoard MCP tools for the caller."""
+
+    tools = PARTYBOARD_TOOLS
+    handlers = PARTYBOARD_HANDLERS
+    server_name = 'partyhause-partyboard'
+    instructions = (
+        'Read the board before changing it. Use partyboard tools only for '
+        'events the current user may access.'
+    )
+
+
+class TimelineMcpView(McpView):
+    """POST /api/mcp/timeline/ — relational event-schedule MCP tools."""
+
+    tools = TIMELINE_TOOLS
+    handlers = TIMELINE_HANDLERS
+    server_name = 'partyhause-timeline'
+    instructions = (
+        'Read the schedule before changing it. Create, update or delete one '
+        'block at a time; never replace a schedule from a stale read.'
+    )

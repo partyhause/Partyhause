@@ -248,19 +248,23 @@ one.
 | `/api/cost-split` | `GET /:eventId`, `POST /`, `PUT /:id`, `DELETE /:id` |
 | `/api/ai` | `POST /chat`, `POST /board-action` |
 | `/api/mcp/partyboard` | `POST /` (MCP `initialize`, `notifications/initialized`, `tools/list`, `tools/call`) |
+| `/api/mcp/timeline` | `POST /` (same MCP methods; list/create/update/delete schedule blocks) |
 | `/api/storage` | `POST /upload`, `DELETE /:blobName`, `GET /url/:blobName` |
 | `/api/realtime` | `GET /negotiate` |
 | `/api/notifications` | `GET /`, `GET /unread-count`, `POST /mark-read` |
 
 ### Planning-agent MCP
 
-`POST /api/mcp/partyboard/` is the first Django-native MCP Streamable HTTP endpoint. It requires
-the same verified bearer JWT as the REST API. Its seven tools list/create/move/vote/delete
-stickies, convert stickies to tasks and list tasks. Handlers in `django/mcp_server/partyboard.py`
-call the existing partyboard views, so `EventAccess` and field validation remain authoritative;
-the agent has exactly the event permissions of the user whose JWT the MCP client carries. MCP
-responses remove `created_by_name`, which can contain an email fallback, before content is sent
-to an external model. `django/tests/test_mcp_partyboard.py` covers authentication, cross-event
+`POST /api/mcp/partyboard/` and `POST /api/mcp/timeline/` are Django-native MCP Streamable HTTP
+endpoints. They require the same verified bearer JWT as the REST API. PartyBoard's seven tools
+list/create/move/vote/delete stickies, convert stickies to tasks and list tasks. Timeline's four
+tools list/create/update/delete individual relational `timeline_blocks` rows; they do not use the
+legacy `events.timeline_blocks` JSON column. Handlers in `django/mcp_server/` call the existing
+feature views, so `EventAccess` and field validation remain authoritative; the agent has exactly
+the event permissions of the user whose JWT the MCP client carries. MCP responses remove
+`created_by_name`, which can contain an email fallback, before content is sent to an external
+model. Timeline reads also withhold `host_notes` from guests and public readers. The
+`test_mcp_partyboard.py` and `test_mcp_timeline.py` suites cover authentication, cross-event
 authorization, CRUD and PII projection.
 
 `packages/agentic-harness` connects with `clients.partyboard.http: { url, headers }` using its
