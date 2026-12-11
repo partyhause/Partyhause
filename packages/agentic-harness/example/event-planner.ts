@@ -1,6 +1,13 @@
 import { Harness } from '@partyhause/agentic-harness';
 import { EventPlannerAgent } from '../src/agent/event-planner.js';
 
+// Django-native MCP uses the caller's JWT. EventAccess runs inside Django on
+// every tool call, so this example can only read or change events this user
+// may already access through the app.
+const userJwt = process.env.PARTYHAUSE_USER_JWT;
+if (!userJwt) throw new Error('PARTYHAUSE_USER_JWT is required');
+const apiUrl = process.env.PARTYHAUSE_API_URL || 'http://localhost:8001';
+
 const harness = new Harness({
   llm: {
     baseUrl: process.env.NVIDIA_BASE_URL || 'https://integrate.api.nvidia.com/v1',
@@ -13,25 +20,32 @@ const harness = new Harness({
   },
   clients: {
     partyboard: {
-      stdio: { command: 'node', args: ['packages/mcp-servers/src/partyboard/server.ts'] }
+      http: {
+        url:
+          process.env.PARTYHAUSE_PARTYBOARD_MCP_URL ||
+          `${apiUrl}/api/mcp/partyboard/`,
+        headers: { Authorization: `Bearer ${userJwt}` },
+      },
     },
-    timeline: {
-      stdio: { command: 'node', args: ['packages/mcp-servers/src/timeline/server.ts'] }
-    },
-    liveday: {
-      stdio: { command: 'node', args: ['packages/mcp-servers/src/liveday/server.ts'] }
-    }
-  }
+  },
+  // One Harness.run claims and settles one billable turn for this same user.
+  quota: {
+    baseUrl: apiUrl,
+    headers: { Authorization: `Bearer ${userJwt}` },
+  },
 });
 
 await harness.connect();
 
 const agent = new EventPlannerAgent(harness);
+const userId = process.env.PARTYHAUSE_USER_ID || 'local-user';
+const eventId = process.env.PARTYHAUSE_EVENT_ID;
 
-const userId = 'user123';
-const eventId = 'event456';
-
-const response = await agent.converse(userId, 'Plan my event timeline and create welcome sticky notes', eventId);
+const response = await agent.converse(
+  userId,
+  'Read my partyboard and create one welcome sticky if none exists',
+  eventId
+);
 console.log(response);
 
 await harness.close();

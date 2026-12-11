@@ -21,16 +21,17 @@
  *   await harness.close();
  */
 
-export { Harness } from './harness.js';
-export type { HarnessOptions, McpClientConfig } from './harness.js';
+export { Harness, AgentQuotaError } from './harness.js';
+export type { HarnessOptions, McpClientConfig, AgentQuotaConfig } from './harness.js';
 
 export { runAgentLoop } from './agent/loop.js';
 export type { AgentMessage, AgentRuntime, AgentTurnResult, AgentLoopOptions } from './agent/loop.js';
+export { ToolSchemaRegistry } from './agent/validate-args.js';
 
 export { OpenAIRuntime, toOpenAITools } from './agent/llm.js';
 export type { LlmOptions } from './agent/llm.js';
 
-export { StdioMcpTransport, SseMcpTransport } from './mcp/transports.js';
+export { StdioMcpTransport, SseMcpTransport, StreamableHttpMcpTransport } from './mcp/transports.js';
 export type { McpTransport } from './mcp/transport.js';
 export type { McpTool, McpConnectionState } from './mcp/protocol.js';
 export { initialize } from './mcp/client.js';

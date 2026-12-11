@@ -12,7 +12,7 @@ class AiUsage(models.Model):
         related_name='ai_usage',
         db_column='user_id',
     )
-    source = models.CharField(max_length=20)  # 'llm' or 'heuristic'
+    source = models.CharField(max_length=20)  # 'llm', 'heuristic', 'agent_pending', 'failed'
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
