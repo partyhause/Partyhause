@@ -212,9 +212,10 @@ jobs:
     name: Build & Deploy images to Azure Container Apps
     runs-on: ubuntu-latest
     needs: [build-and-test, provision]
-    # Always run if on main; `provision` is skipped when skip-provision=true, and
-    # `needs` treats skipped jobs as success.
-    if: github.ref == 'refs/heads/main'
+    # Always deploy after a successful gate. Provisioning may legitimately be
+    # skipped for an images-only manual deploy, but a failed gate or failed
+    # provisioning must still stop the image rollout.
+    if: github.ref == 'refs/heads/main' && needs.build-and-test.result == 'success' && (needs.provision.result == 'success' || needs.provision.result == 'skipped')
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -224,6 +225,7 @@ jobs:
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
+      - name: Build and push combined image
         # Vite inlines VITE_* vars at build time, so they MUST be passed as
         # build args here. VITE_API_URL is EMPTY: nginx proxies /api/* to the
         # Django API sidecar, and the browser sends same-origin relative requests
@@ -301,10 +303,12 @@ jobs:
       - name: Deployment Summary
         if: always()
         run: |
-          echo "## Deployment Summary" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "- **Commit**: \`${{ github.sha }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- **Image tag**: \`${{ env.IMAGE_TAG }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- **App (combined)**: https://${{ env.APP_FQDN }}/" >> $GITHUB_STEP_SUMMARY
-          echo "- **Web PWA**: ${{ env.WEB_PUBLIC_URL }}/" >> $GITHUB_STEP_SUMMARY
-          echo "- **API health**: \`https://${{ env.APP_FQDN }}/api/health/\`" >> $GITHUB_STEP_SUMMARY
+          {
+            echo "## Deployment Summary"
+            echo ""
+            echo "- **Commit**: \`${{ github.sha }}\`"
+            echo "- **Image tag**: \`${{ env.IMAGE_TAG }}\`"
+            echo "- **App (combined)**: https://${{ env.APP_FQDN }}/"
+            echo "- **Web PWA**: ${{ env.WEB_PUBLIC_URL }}/"
+            echo "- **API health**: \`https://${{ env.APP_FQDN }}/api/health/\`"
+          } >> "$GITHUB_STEP_SUMMARY"
