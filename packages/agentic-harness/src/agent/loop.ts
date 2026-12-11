@@ -7,12 +7,15 @@
  */
 
 import type { McpTool } from '../mcp/protocol.js';
+import { ToolSchemaRegistry } from './validate-args.js';
 /** A single turn in the conversation. */
 export interface AgentMessage {
   role: 'user' | 'assistant' | 'tool' | 'system';
   content: string;
   /** Tool calls the assistant requested in this message. */
-  toolCalls?: Array<{ name: string; arguments: string }>;
+  toolCalls?: Array<{ id: string; name: string; arguments: string }>;
+  /** Provider tool-call id this result answers. */
+  toolCallId?: string;
   /** Tool call results being returned to the assistant. */
   toolResults?: Array<{ name: string; result: unknown }>;
 }
@@ -39,6 +42,8 @@ export interface AgentLoopOptions {
   maxSteps?: number;
   /** Whether to append tool results as assistant-visible messages. Default true. */
   echoToolResults?: boolean;
+  /** Schemas compiled at MCP discovery. The loop compiles them if omitted. */
+  schemas?: ToolSchemaRegistry;
 }
 
 const DEFAULT_MAX_STEPS = 10;
@@ -59,6 +64,8 @@ export async function runAgentLoop(
   const maxSteps = options.maxSteps ?? DEFAULT_MAX_STEPS;
   const echoToolResults = options.echoToolResults ?? true;
   const messages = [...initialMessages];
+  const schemas = options.schemas ?? new ToolSchemaRegistry();
+  if (!options.schemas) schemas.register(tools);
   let toolCallsMade = 0;
 
   for (let step = 0; step < maxSteps; step++) {
@@ -87,20 +94,39 @@ export async function runAgentLoop(
           error: `Invalid JSON arguments for ${call.name}: ${err instanceof Error ? err.message : String(err)}`,
         };
         if (echoToolResults) {
-          messages.push({ role: 'tool', content: JSON.stringify(errorResult), toolResults: [{ name: call.name, result: errorResult }] });
+          messages.push({ role: 'tool', content: JSON.stringify(errorResult), toolCallId: call.id, toolResults: [{ name: call.name, result: errorResult }] });
         }
         continue;
       }
 
+      // Route by the server that OWNs the tool, not by an empty string.
+      //
+      // The loop used to call `runtime.callTool('', name, args)` and let the
+      // harness resolve the server by scanning every client for the first
+      // tool of that name. That made ownership a function of insertion order:
+      // with two servers exposing `create_sticky`, one became unreachable,
+      // and a hallucinated tool name surfaced as a "not found" throw on every
+      // step until the budget ran out. `McpTool.server` is populated at
+      // discovery (harness.ts), so use it.
+      const owner = tools.find((t) => t.name === call.name);
       let result: unknown;
-      try {
-        result = await runtime.callTool('', call.name, parsedArgs);
-      } catch (err) {
-        result = { error: err instanceof Error ? err.message : String(err) };
+      if (!owner) {
+        result = { error: `Tool '${call.name}' is not available` };
+      } else {
+        const validated = schemas.validate(owner.server, call.name, parsedArgs);
+        if (validated.ok === false) {
+          result = { error: validated.error };
+        } else {
+          try {
+            result = await runtime.callTool(owner.server, call.name, validated.value);
+          } catch (err) {
+            result = { error: err instanceof Error ? err.message : String(err) };
+          }
+        }
       }
 
       if (echoToolResults) {
-        messages.push({ role: 'tool', content: JSON.stringify(result), toolResults: [{ name: call.name, result }] });
+        messages.push({ role: 'tool', content: JSON.stringify(result), toolCallId: call.id, toolResults: [{ name: call.name, result }] });
       }
     }
   }

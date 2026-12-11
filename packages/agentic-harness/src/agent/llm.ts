@@ -6,6 +6,8 @@
  * assistant message for the agent loop.
  */
 
+import { randomUUID } from 'node:crypto';
+
 import type { AgentMessage } from './loop.js';
 import type { McpTool } from '../mcp/protocol.js';
 
@@ -21,7 +23,7 @@ export interface LlmOptions {
 
 interface ChatCompletionRequest {
   model: string;
-  messages: Array<{ role: string; content: string | null; tool_calls?: unknown }>;
+  messages: Array<{ role: string; content: string | null; tool_calls?: unknown; tool_call_id?: string }>;
   tools?: Array<{ type: string; function: { name: string; description?: string; parameters: unknown } }>;
   tool_choice?: 'none' | 'required' | 'auto';
   temperature?: number;
@@ -64,10 +66,14 @@ export class OpenAIRuntime {
     const openaiMessages = messages.map((m) => ({
       role: m.role,
       content: m.content ?? null,
+      ...(m.toolCallId ? { tool_call_id: m.toolCallId } : {}),
       ...(m.toolCalls && m.toolCalls.length > 0
         ? {
             tool_calls: m.toolCalls.map((tc) => ({
-              id: `${tc.name}-${Date.now()}`,
+              // Preserve the provider's id: each following `tool` message
+              // carries the same id in `tool_call_id`. Regenerating it on every
+              // request breaks that correlation and OpenAI rejects the turn.
+              id: tc.id,
               type: 'function',
               function: { name: tc.name, arguments: tc.arguments },
             })),
@@ -103,7 +109,8 @@ export class OpenAIRuntime {
     if (!message) throw new Error('LLM returned no message');
 
     const toolCalls = message.tool_calls
-      ? (message.tool_calls as Array<{ function: { name: string; arguments: string } }>).map((tc) => ({
+      ? (message.tool_calls as Array<{ id?: string; function: { name: string; arguments: string } }>).map((tc) => ({
+          id: tc.id ?? randomUUID(),
           name: tc.function.name,
           arguments: tc.function.arguments ?? '{}',
         }))
