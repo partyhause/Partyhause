@@ -50,4 +50,7 @@ urlpatterns = [
     path('api/partyplates/', include('partyplates.urls')),
     path('api/health/', include('health.urls')),
     path('api/ai/', include('ai_chat.urls')),
+    # Authenticated MCP tools used by the planning agent. Each feature owns a
+    # separate Streamable HTTP endpoint and reuses its REST authorization.
+    path('api/mcp/', include('mcp_server.urls')),
 ]

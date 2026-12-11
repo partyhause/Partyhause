@@ -246,10 +246,29 @@ one.
 | `/api/feed` | `GET /crew`, `POST /seen` |
 | `/api/invites` | `POST /generate`, `POST /join`, `POST /convert-guest` |
 | `/api/cost-split` | `GET /:eventId`, `POST /`, `PUT /:id`, `DELETE /:id` |
-| `/api/ai` | `POST /chat`, `POST /extract-event-details` |
+| `/api/ai` | `POST /chat`, `POST /board-action` |
+| `/api/mcp/partyboard` | `POST /` (MCP `initialize`, `notifications/initialized`, `tools/list`, `tools/call`) |
 | `/api/storage` | `POST /upload`, `DELETE /:blobName`, `GET /url/:blobName` |
 | `/api/realtime` | `GET /negotiate` |
 | `/api/notifications` | `GET /`, `GET /unread-count`, `POST /mark-read` |
+
+### Planning-agent MCP
+
+`POST /api/mcp/partyboard/` is the first Django-native MCP Streamable HTTP endpoint. It requires
+the same verified bearer JWT as the REST API. Its seven tools list/create/move/vote/delete
+stickies, convert stickies to tasks and list tasks. Handlers in `django/mcp_server/partyboard.py`
+call the existing partyboard views, so `EventAccess` and field validation remain authoritative;
+the agent has exactly the event permissions of the user whose JWT the MCP client carries. MCP
+responses remove `created_by_name`, which can contain an email fallback, before content is sent
+to an external model. `django/tests/test_mcp_partyboard.py` covers authentication, cross-event
+authorization, CRUD and PII projection.
+
+`packages/agentic-harness` connects with `clients.partyboard.http: { url, headers }` using its
+Node-safe `StreamableHttpMcpTransport`; see `packages/agentic-harness/example/event-planner.ts`.
+The harness routes calls by discovered server, rejects duplicate tool names at discovery,
+validates arguments against each tool's JSON Schema, and correlates provider tool-call ids with
+tool results. The older `SseMcpTransport` remains for legacy SSE servers and is browser-oriented;
+do not use it for the Django endpoints.
 
 ### Known API defects
 
