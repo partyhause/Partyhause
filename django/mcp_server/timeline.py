@@ -7,6 +7,8 @@ agent change one row without a read-modify-write of the whole schedule.
 
 from types import SimpleNamespace
 
+from .schemas import APPROVAL_ID
+
 from timeline.views import TimelineCreateView, TimelineEventView
 
 
@@ -81,6 +83,7 @@ _MUTABLE_FIELDS = {
         'description': 'Assigned user ids, not display names or email addresses.',
     },
     'order_index': {'type': 'integer'},
+    'approval_id': APPROVAL_ID,
 }
 
 TOOLS = [
@@ -131,7 +134,7 @@ TOOLS = [
         ),
         'inputSchema': {
             'type': 'object',
-            'properties': {'block_id': _BLOCK_ID},
+            'properties': {'block_id': _BLOCK_ID, 'approval_id': APPROVAL_ID},
             'required': ['block_id'],
             'additionalProperties': False,
         },

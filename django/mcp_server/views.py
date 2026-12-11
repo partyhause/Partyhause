@@ -14,6 +14,7 @@ from rest_framework.views import APIView
 
 from accounts.session_auth import SessionAuthMixin
 
+from .autonomy import execute_with_autonomy
 from .partyboard import HANDLERS as PARTYBOARD_HANDLERS
 from .partyboard import TOOLS as PARTYBOARD_TOOLS
 from .timeline import HANDLERS as TIMELINE_HANDLERS
@@ -130,7 +131,7 @@ class McpView(SessionAuthMixin, APIView):
             return _error(request_id, INVALID_PARAMS, 'Tool arguments must be an object')
 
         try:
-            result = handler(request, arguments)
+            result = execute_with_autonomy(request, name, arguments, handler)
         except Exception:
             # Do not return exception text to the model: it may contain schema,
             # SQL or deployment details. The server log retains the traceback.

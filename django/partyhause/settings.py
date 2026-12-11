@@ -95,6 +95,7 @@ INSTALLED_APPS = [
     'cost_split',
     'rsvp',
     'ai_chat',
+    'mcp_server',
     'external_events',
     'health',
     'partyhause',

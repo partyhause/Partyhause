@@ -10,6 +10,7 @@ from rest_framework.test import APIClient
 
 from accounts.session_auth import sign_token
 from events.models import Event
+from onboarding.models import OnboardingResponse
 from partyboard.models import PartyBoardSticky, PartyBoardTask
 
 User = get_user_model()
@@ -121,6 +122,10 @@ class McpPartyboardAuthorizationTests(TestCase):
     def setUp(self):
         self.host = _user('mcp-owner@example.com')
         self.outsider = _user('mcp-outsider@example.com')
+        for user in (self.host, self.outsider):
+            OnboardingResponse.objects.create(
+                user=user, responses={'autonomy_level': 'act_autonomously'}
+            )
         self.event = _event(self.host)
         self.other_event = _event(self.outsider, name='Other event')
         self.client = _client(self.host)
@@ -157,6 +162,9 @@ class McpPartyboardAuthorizationTests(TestCase):
 class McpPartyboardToolTests(TestCase):
     def setUp(self):
         self.user = _user('mcp-tools@example.com')
+        OnboardingResponse.objects.create(
+            user=self.user, responses={'autonomy_level': 'act_autonomously'}
+        )
         self.event = _event(self.user)
         self.client = _client(self.user)
 

@@ -9,6 +9,7 @@ from rest_framework.test import APIClient
 
 from accounts.session_auth import sign_token
 from events.models import Event
+from onboarding.models import OnboardingResponse
 from timeline.models import TimelineBlock
 
 User = get_user_model()
@@ -60,6 +61,10 @@ class McpTimelineTests(TestCase):
     def setUp(self):
         self.host = _user('timeline-host@example.com')
         self.outsider = _user('timeline-outsider@example.com')
+        for user in (self.host, self.outsider):
+            OnboardingResponse.objects.create(
+                user=user, responses={'autonomy_level': 'act_autonomously'}
+            )
         self.event = _event(self.host)
         self.client = _client(self.host)
         self.outside_client = _client(self.outsider)

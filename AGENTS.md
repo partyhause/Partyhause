@@ -249,6 +249,7 @@ one.
 | `/api/ai` | `POST /chat`, `POST /board-action` |
 | `/api/mcp/partyboard` | `POST /` (MCP `initialize`, `notifications/initialized`, `tools/list`, `tools/call`) |
 | `/api/mcp/timeline` | `POST /` (same MCP methods; list/create/update/delete schedule blocks) |
+| `/api/mcp/approvals` | `POST /` (create an exact, single-use agent-write approval) |
 | `/api/storage` | `POST /upload`, `DELETE /:blobName`, `GET /url/:blobName` |
 | `/api/realtime` | `GET /negotiate` |
 | `/api/notifications` | `GET /`, `GET /unread-count`, `POST /mark-read` |
@@ -266,6 +267,17 @@ the event permissions of the user whose JWT the MCP client carries. MCP response
 model. Timeline reads also withhold `host_notes` from guests and public readers. The
 `test_mcp_partyboard.py` and `test_mcp_timeline.py` suites cover authentication, cross-event
 authorization, CRUD and PII projection.
+
+Autonomy is enforced server-side, not by the prompt. A missing `autonomy_level` fails closed to
+`suggest`; `suggest` and `draft` are read-only. `act_autonomously` permits writes.
+`act_with_approval` requires `POST /api/mcp/approvals/` to create an approval of the exact tool
+name and canonical arguments, then the write must carry its `approval_id`. Approvals expire after
+ten minutes, are bound to the user/tool/argument hash, and are consumed atomically only by a
+successful write; changed arguments, expiry and replay are refused. The approval endpoint is REST,
+not an MCP tool, so the agent cannot mint its own approval through the tool protocol.
+`test_mcp_autonomy.py` covers every level, tampering, replay, expiry and the shared timeline gate.
+The `mcp_server` migration creating `agent_action_approvals` is required before deploying this
+policy.
 
 `packages/agentic-harness` connects with `clients.partyboard.http: { url, headers }` using its
 Node-safe `StreamableHttpMcpTransport`; see `packages/agentic-harness/example/event-planner.ts`.
