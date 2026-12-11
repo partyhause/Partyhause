@@ -5,7 +5,7 @@
  * exist for stdio (spawned subprocess) and SSE (remote server over HTTP).
  */
 
-import { TransportClosedError } from './protocol.js';
+import { JsonRpcResponseSchema, McpError, TransportClosedError } from './protocol.js';
 import type { JsonRpcRequest, JsonRpcNotification, PendingRequest } from './protocol.js';
 
 /** A transport that can send JSON-RPC and emit incoming messages. */
@@ -73,6 +73,26 @@ export abstract class BaseMcpTransport implements McpTransport {
     } catch {
       return;
     }
+
+    // Resolve the request this response belongs to before notifying observers.
+    // The previous implementation only called `messageHandler`, leaving every
+    // entry in `pending` to expire after 30 seconds even when the server had
+    // answered correctly.
+    const response = JsonRpcResponseSchema.safeParse(parsed);
+    if (response.success) {
+      const pending = this.pending.get(response.data.id);
+      if (pending) {
+        this.pending.delete(response.data.id);
+        if (response.data.error) {
+          const { code, message, data } = response.data.error;
+          pending.reject(new McpError(code, message, data));
+        } else {
+          pending.resolve(response.data.result);
+        }
+        return;
+      }
+    }
+
     this.messageHandler?.(parsed);
   }
 
