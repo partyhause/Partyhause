@@ -39,7 +39,7 @@
  *   `window`.
  */
 
-import { createTransport, type ApiResponse as CoreApiResponse } from '@partyhause/core';
+import { createTransport, type ApiResponse as CoreApiResponse, type PaywallReason } from '@partyhause/core';
 import { getStoredToken, clearAuth } from './auth-storage';
 import { getApiBaseUrl } from './apiBase';
 import { recordApiCall } from '@/mcp/monitor';
@@ -52,7 +52,12 @@ import { recordApiCall } from '@/mcp/monitor';
  */
 export interface ApiResponse<T = unknown> {
   data: T | null;
-  error: { message: string; status?: number; code?: string } | null;
+  error: {
+    message: string;
+    status?: number;
+    code?: string;
+    paywall?: { reason: PaywallReason | null };
+  } | null;
 }
 
 /**
@@ -185,6 +190,7 @@ function adapt<T>(result: CoreApiResponse<T>): ApiResponse<T> {
       message: result.error.message,
       status: result.error.status,
       code: result.error.code,
+      ...(result.error.paywall ? { paywall: result.error.paywall } : {}),
     },
   };
 }

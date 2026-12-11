@@ -242,6 +242,24 @@ describe('shared API client transport', () => {
     });
   });
 
+  it('preserves the validated paywall reason on a 402', async () => {
+    const client = createApiClient({ baseUrl: BASE, storage: createMemoryStorage() });
+    fetchMock.mockResolvedValue(jsonResponse(402, {
+      error: 'Your free turns are used up.',
+      code: 'PAYMENT_REQUIRED',
+      paywall: { show: true, reason: 'free_quota_exhausted' },
+    }));
+
+    const response = await client.ai.chat([{ role: 'user', content: 'Plan another party' }]);
+
+    expect(response.error).toEqual({
+      message: 'Your free turns are used up.',
+      status: 402,
+      code: 'PAYMENT_REQUIRED',
+      paywall: { reason: 'free_quota_exhausted' },
+    });
+  });
+
   it('reports telemetry without letting a throwing sink break the request', async () => {
     const records: ApiCallRecord[] = [];
     const client = createApiClient({

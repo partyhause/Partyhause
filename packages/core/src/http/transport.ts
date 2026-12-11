@@ -13,6 +13,7 @@
 
 import type { ApiClientConfig, TokenStorage, Telemetry, UnauthorizedHandler } from './adapters';
 import { STORAGE_KEYS } from './adapters';
+import type { PaywallReason } from '../paywall-copy';
 
 /** Uniform result. Exactly one of `data` and `error` is non-null. */
 export interface ApiResponse<T = unknown> {
@@ -36,6 +37,8 @@ export interface ApiError {
    * route.
    */
   code?: string;
+  /** Billing state supplied by a 402, used to select the correct recovery copy. */
+  paywall?: { reason: PaywallReason | null };
 }
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -154,6 +157,25 @@ function codeFromBody(parsed: unknown): string | undefined {
   if (!parsed || typeof parsed !== 'object') return undefined;
   const code = (parsed as Record<string, unknown>).code;
   return typeof code === 'string' && code.length > 0 ? code : undefined;
+}
+
+/** Extract a validated paywall reason without trusting arbitrary error JSON. */
+function paywallFromBody(parsed: unknown): ApiError['paywall'] {
+  if (!parsed || typeof parsed !== 'object') return undefined;
+  const paywall = (parsed as Record<string, unknown>).paywall;
+  if (!paywall || typeof paywall !== 'object') return undefined;
+  const reason = (paywall as Record<string, unknown>).reason;
+  if (
+    reason !== null &&
+    reason !== 'free_quota_exhausted' &&
+    reason !== 'subscription_required' &&
+    reason !== 'subscription_lapsed'
+  ) {
+    return undefined;
+  }
+  // The guards above establish the union; the app project compiles with
+  // strictNullChecks disabled and does not retain the literal narrowing.
+  return { reason: reason as PaywallReason | null };
 }
 
 function now(): number {
@@ -408,14 +430,19 @@ export function createTransport(config: ApiClientConfig): Transport {
     if (!response.ok) {
       const message = messageFromBody(parsed, response.status);
       const code = codeFromBody(parsed);
+      const paywall = paywallFromBody(parsed);
       finish(response.status, false, message);
       return {
         data: null,
-        // `code` is omitted entirely when the route did not send one, rather
-        // than present and undefined. A caller doing `'code' in error` should
-        // get a truthful answer, and `toStrictEqual` in the tests distinguishes
-        // the two.
-        error: code ? { message, status: response.status, code } : { message, status: response.status },
+        // Optional metadata is omitted when the route did not send it, rather
+        // than present and undefined. A caller doing `'code' in error` gets a
+        // truthful answer, and `toStrictEqual` distinguishes the two.
+        error: {
+          message,
+          status: response.status,
+          ...(code ? { code } : {}),
+          ...(paywall ? { paywall } : {}),
+        },
       };
     }
 
