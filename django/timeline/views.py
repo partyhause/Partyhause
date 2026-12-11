@@ -115,11 +115,20 @@ class TimelineEventView(SessionAuthMixin, APIView):
         if not access.can_read():
             return Response({'error': 'Permission denied'}, status=status.HTTP_403_FORBIDDEN)
 
+        can_edit = access.can_edit()
         blocks = TimelineBlock.objects.filter(event=event)
-        if not access.can_edit():
+        if not can_edit:
             blocks = blocks.filter(guest_visible=True)
 
-        data = [_payload(block) for block in blocks]
+        data = []
+        for block in blocks:
+            payload = _payload(block)
+            if not can_edit:
+                # guest_visible controls whether the block is visible, not
+                # whether its host-only notes are. Omitting the key avoids
+                # leaking planning notes to guests and public readers.
+                payload.pop('host_notes', None)
+            data.append(payload)
         return Response({'blocks': data, 'count': len(data)})
 
     def put(self, request, item_id):
