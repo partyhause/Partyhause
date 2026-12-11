@@ -8,6 +8,8 @@ no second write path can drift away from the browser's authorization rules.
 
 from types import SimpleNamespace
 
+from .schemas import APPROVAL_ID
+
 from partyboard.views import (
     CreateTaskFromStickyView,
     DeleteStickyView,
@@ -124,6 +126,7 @@ TOOLS = [
                 'width': {'type': 'integer'},
                 'height': {'type': 'integer'},
                 'z_index': {'type': 'integer'},
+                'approval_id': APPROVAL_ID,
             },
             'required': ['event_id', 'data'],
             'additionalProperties': False,
@@ -145,6 +148,7 @@ TOOLS = [
                     'additionalProperties': False,
                 },
                 'z_index': {'type': 'integer'},
+                'approval_id': APPROVAL_ID,
             },
             'required': ['sticky_id'],
             'additionalProperties': False,
@@ -161,6 +165,7 @@ TOOLS = [
             'properties': {
                 'sticky_id': _STICKY_ID,
                 'direction': {'type': 'string', 'enum': ['up', 'down', 'toggle']},
+                'approval_id': APPROVAL_ID,
             },
             'required': ['sticky_id'],
             'additionalProperties': False,
@@ -187,6 +192,7 @@ TOOLS = [
                 'estimated_cost': {'type': 'number'},
                 'actual_cost': {'type': 'number'},
                 'status': {'type': 'string', 'enum': ['open', 'done']},
+                'approval_id': APPROVAL_ID,
             },
             'required': ['sticky_id'],
             'additionalProperties': False,
@@ -213,7 +219,7 @@ TOOLS = [
         ),
         'inputSchema': {
             'type': 'object',
-            'properties': {'sticky_id': _STICKY_ID},
+            'properties': {'sticky_id': _STICKY_ID, 'approval_id': APPROVAL_ID},
             'required': ['sticky_id'],
             'additionalProperties': False,
         },
