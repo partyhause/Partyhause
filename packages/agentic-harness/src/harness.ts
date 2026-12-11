@@ -19,6 +19,25 @@ import { ToolSchemaRegistry } from './agent/validate-args.js';
 import type { AgentMessage, AgentRuntime, AgentTurnResult } from './agent/loop.js';
 import { runAgentLoop } from './agent/loop.js';
 
+export interface AgentQuotaConfig {
+  /** PartyHause API origin, for example http://localhost:8001. */
+  baseUrl: string;
+  /** The user's bearer token. Quota is always accounted to this identity. */
+  headers?: Record<string, string>;
+}
+
+/** A quota claim or settlement rejected by the PartyHause API. */
+export class AgentQuotaError extends Error {
+  constructor(readonly status: number, readonly payload: unknown) {
+    let message = `Agent quota request failed with status ${status}`;
+    if (payload && typeof payload === 'object' && 'error' in payload && typeof payload.error === 'string') {
+      message = payload.error;
+    }
+    super(message);
+    this.name = 'AgentQuotaError';
+  }
+}
+
 export interface HarnessOptions {
   /** LLM provider options. */
   llm: {
@@ -34,6 +53,8 @@ export interface HarnessOptions {
   clients: Record<string, McpClientConfig>;
   /** Agent loop options. */
   loop?: { maxSteps?: number; echoToolResults?: boolean };
+  /** Server-side turn quota. Omit only for un-metered local harness tests. */
+  quota?: AgentQuotaConfig | null;
 }
 
 export interface McpClientConfig {
@@ -73,6 +94,7 @@ export class Harness implements AgentRuntime {
       },
       clients: options.clients,
       loop: { maxSteps: options.loop?.maxSteps ?? 10, echoToolResults: options.loop?.echoToolResults ?? true },
+      quota: options.quota ?? null,
     };
   }
 
@@ -214,13 +236,76 @@ export class Harness implements AgentRuntime {
     return this.llm.complete(messages, tools);
   }
 
-  /** Run one agent turn: LLM decides tools, harness executes them via MCP. */
-  async run(messages: AgentMessage[], options?: { maxSteps?: number }): Promise<AgentTurnResult> {
-    return runAgentLoop(this, messages, this.tools, {
-      ...this.options.loop,
-      ...options,
-      schemas: this.schemas,
+  /** Send one quota request and decode its JSON error or success body. */
+  private async quotaRequest(path: string, init: RequestInit): Promise<unknown> {
+    const quota = this.options.quota;
+    if (!quota) return null;
+    const response = await fetch(`${quota.baseUrl.replace(/\/+$/, '')}${path}`, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...quota.headers,
+        ...init.headers,
+      },
     });
+    const text = await response.text();
+    let body: unknown = null;
+    if (text) {
+      try {
+        body = JSON.parse(text);
+      } catch {
+        body = text;
+      }
+    }
+    if (!response.ok) throw new AgentQuotaError(response.status, body);
+    return body;
+  }
+
+  /** Claim one whole agent loop, returning null when metering is disabled. */
+  private async claimAgentTurn(): Promise<string | null> {
+    if (!this.options.quota) return null;
+    const body = await this.quotaRequest('/api/ai/agent/turns/', {
+      method: 'POST',
+      body: '{}',
+    });
+    if (body && typeof body === 'object' && 'turn_id' in body) {
+      const turnId = body.turn_id;
+      // Entitled accounts deliberately have no row to settle.
+      if (turnId === null) return null;
+      if (typeof turnId === 'string') return turnId;
+    }
+    throw new Error('Agent quota claim returned no valid turn_id');
+  }
+
+  /** Settle a claimed row; a failed loop must never become a billable LLM turn. */
+  private async settleAgentTurn(turnId: string | null, outcome: 'completed' | 'failed'): Promise<void> {
+    if (!turnId) return;
+    await this.quotaRequest(`/api/ai/agent/turns/${encodeURIComponent(turnId)}/`, {
+      method: 'PATCH',
+      body: JSON.stringify({ outcome }),
+    });
+  }
+
+  /** Run one metered agent turn: claim once, then settle once after the loop. */
+  async run(messages: AgentMessage[], options?: { maxSteps?: number }): Promise<AgentTurnResult> {
+    const turnId = await this.claimAgentTurn();
+    let result: AgentTurnResult;
+    try {
+      result = await runAgentLoop(this, messages, this.tools, {
+        ...this.options.loop,
+        ...options,
+        schemas: this.schemas,
+      });
+    } catch (error) {
+      // Preserve the original loop error if best-effort settlement also fails.
+      await this.settleAgentTurn(turnId, 'failed').catch(() => undefined);
+      throw error;
+    }
+
+    // Do not convert a completed loop to `failed` if this settlement request
+    // itself errors. The pending row remains for the server-side expiry sweep.
+    await this.settleAgentTurn(turnId, 'completed');
+    return result;
   }
 
   /** One-shot: system + user, run to completion, return final answer. */

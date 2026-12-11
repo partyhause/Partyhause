@@ -6,6 +6,7 @@ import { EventPlannerAgent } from '../src/agent/event-planner.js';
 // may already access through the app.
 const userJwt = process.env.PARTYHAUSE_USER_JWT;
 if (!userJwt) throw new Error('PARTYHAUSE_USER_JWT is required');
+const apiUrl = process.env.PARTYHAUSE_API_URL || 'http://localhost:8001';
 
 const harness = new Harness({
   llm: {
@@ -22,10 +23,15 @@ const harness = new Harness({
       http: {
         url:
           process.env.PARTYHAUSE_PARTYBOARD_MCP_URL ||
-          'http://localhost:8001/api/mcp/partyboard/',
+          `${apiUrl}/api/mcp/partyboard/`,
         headers: { Authorization: `Bearer ${userJwt}` },
       },
     },
+  },
+  // One Harness.run claims and settles one billable turn for this same user.
+  quota: {
+    baseUrl: apiUrl,
+    headers: { Authorization: `Bearer ${userJwt}` },
   },
 });
 
